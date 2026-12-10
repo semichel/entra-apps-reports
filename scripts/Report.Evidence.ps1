@@ -17,7 +17,7 @@ function Get-OptionalEvidence {
 
 #= Resolve a single owner and preserve missing or ambiguous contact evidence
 function Set-OwnerContactEvidence {
-    param([System.Collections.IDictionary]$Owner, $ById, $ByEmployee)
+    param([System.Collections.IDictionary]$Owner, $ById, $ByEmployee, [string]$OwnerUpnPrefix)
     $Owner['userEmail'] = $null; $Owner['contactUserId'] = $null; $Owner['contactUserPrincipalName'] = $null
     $Owner['employeeId'] = $null; $Owner['contactMatchStatus'] = 'NOT_APPLICABLE'
     $user = Get-Val $ById (Get-Str $Owner 'id')
@@ -29,14 +29,21 @@ function Set-OwnerContactEvidence {
         $Owner[$key] = Get-Val $user $key
     }
     $Owner['@odata.type'] = '#microsoft.graph.user'
-    $employeeId = Get-Str $user 'employeeId'
-    if ([string]::IsNullOrWhiteSpace($employeeId)) { $Owner['contactMatchStatus'] = 'MISSING_EMPLOYEE_ID'; return }
-    $matches = @((Get-Val $ByEmployee $employeeId) | Where-Object { $null -ne $_ })
-    if ($matches.Count -eq 0) { $Owner['contactMatchStatus'] = 'NO_REGULAR_ACCOUNT'; return }
-    if ($matches.Count -gt 1) { $Owner['contactMatchStatus'] = 'AMBIGUOUS'; return }
-    $Owner['contactUserId'] = Get-Str $matches[0] 'id'
-    $Owner['contactUserPrincipalName'] = Get-Str $matches[0] 'userPrincipalName'
-    $mail = Get-Str $matches[0] 'mail'
+    $upn = Get-Str $user 'userPrincipalName'
+    $mail = Get-Str $user 'mail'
+    $contact = $user
+    # The owner object ID already confirms the identity of a regular account with mail.
+    if ([string]::IsNullOrWhiteSpace($upn) -or $upn.StartsWith($OwnerUpnPrefix, [StringComparison]::OrdinalIgnoreCase) -or [string]::IsNullOrWhiteSpace($mail)) {
+        $employeeId = Get-Str $user 'employeeId'
+        if ([string]::IsNullOrWhiteSpace($employeeId)) { $Owner['contactMatchStatus'] = 'MISSING_EMPLOYEE_ID'; return }
+        $matches = @((Get-Val $ByEmployee $employeeId) | Where-Object { $null -ne $_ })
+        if ($matches.Count -eq 0) { $Owner['contactMatchStatus'] = 'NO_REGULAR_ACCOUNT'; return }
+        if ($matches.Count -gt 1) { $Owner['contactMatchStatus'] = 'AMBIGUOUS'; return }
+        $contact = $matches[0]
+        $mail = Get-Str $contact 'mail'
+    }
+    $Owner['contactUserId'] = Get-Str $contact 'id'
+    $Owner['contactUserPrincipalName'] = Get-Str $contact 'userPrincipalName'
     if ([string]::IsNullOrWhiteSpace($mail)) { $Owner['contactMatchStatus'] = 'MISSING_USER_EMAIL'; return }
     $Owner['userEmail'] = $mail; $Owner['contactMatchStatus'] = 'MATCHED'
 }
@@ -114,7 +121,7 @@ function Add-OwnerContactEvidence {
     $owners = @(@((Get-Val $Report 'applications')) | ForEach-Object { Get-Val $_ 'owners' })
     $owners += @(@((Get-Val $Report 'registrations')) | ForEach-Object { Get-Val (Get-Val $_ 'owners') 'items' })
     foreach ($owner in $owners) {
-        if ($null -ne $owner) { Set-OwnerContactEvidence $owner $byId $byEmployee }
+        if ($null -ne $owner) { Set-OwnerContactEvidence $owner $byId $byEmployee $prefix }
     }
     Write-ReportLog ('Owner contact matching completed using {0} user records; the user catalog is not saved in the report.' -f $users.Count) Green
 }

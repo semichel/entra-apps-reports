@@ -133,11 +133,13 @@ $catalog = @(
 )
 $registrations = @(@{ id = 'reg-1'; appId = 'app-1'; displayName = 'Registration'; owners = @(@{ id = 'truncated-owner' }); 'owners@odata.nextLink' = 'https://graph.microsoft.com/v1.0/applications/reg-1/owners?page=2'; passwordCredentials = @(@{ keyId = 'secret-1'; secretText = 'SECRET_MUST_NOT_APPEAR'; startDateTime = '2020-01-01T00:00:00Z'; endDateTime = '2020-04-01T00:00:00Z' }) })
 $owner = @{ id = 'owner-1'; '@odata.type' = '#microsoft.graph.user'; userPrincipalName = 'azadmu.owner@example.test' }
+$directOwner = @{ id = 'owner-2'; '@odata.type' = '#microsoft.graph.user'; userPrincipalName = 'direct@example.test' }
+$adminWithoutId = @{ id = 'owner-3'; '@odata.type' = '#microsoft.graph.user'; userPrincipalName = 'AZADMU.unmatched@example.test' }
 $ownerSelect = '?$select=id,displayName,userPrincipalName'
 $assignmentSelect = '?$select=id,principalId,principalDisplayName,principalType,appRoleId,resourceId'
 $grantSelect = '?$select=id,appRoleId,resourceId,resourceDisplayName,principalId'
 $script:Routes = @{
-    ('/servicePrincipals/sp-1/owners' + $ownerSelect) = @{ status = 200; body = @{ value = @($owner) } }
+    ('/servicePrincipals/sp-1/owners' + $ownerSelect) = @{ status = 200; body = @{ value = @($owner, $directOwner, $adminWithoutId) } }
     ('/servicePrincipals/sp-1/appRoleAssignedTo' + $assignmentSelect) = @{ status = 200; body = @{ value = @(@{ id = 'assignment-1'; principalId = 'user-1'; principalType = 'User' }); '@odata.nextLink' = 'https://graph.microsoft.com/v1.0/servicePrincipals/sp-1/appRoleAssignedTo?page=2' } }
     '/servicePrincipals/sp-1/appRoleAssignedTo?page=2' = @{ status = 200; body = @{ value = @(@{ id = 'assignment-2'; principalId = 'group-1'; principalType = 'Group' }) } }
     ('/servicePrincipals/sp-1/appRoleAssignments' + $grantSelect) = @{ status = 200; body = @{ value = @(@{ id = 'grant-1'; resourceId = 'graph-resource'; appRoleId = 'read-role' }) } }
@@ -146,7 +148,12 @@ $script:Routes = @{
     ('/applications/reg-1/owners' + $ownerSelect) = @{ status = 200; body = @{ value = @($owner) } }
     '/applications/reg-1/federatedIdentityCredentials' = @{ status = 200; body = @{ value = @(@{ id = 'federation-1'; issuer = 'https://issuer.example.test'; subject = 'repo:example/test' }) } }
     '/roleManagement/directory/roleAssignments?$expand=roleDefinition' = @{ status = 200; body = @{ value = @(@{ id = 'role-assignment'; principalId = 'sp-1'; roleDefinitionId = 'reader'; roleDefinition = @{ displayName = 'Reader'; templateId = 'reader' } }) } }
-    '/users?$top=999&$select=id,displayName,userPrincipalName,employeeId,mail' = @{ status = 200; body = @{ value = @(@{ id = 'owner-1'; userPrincipalName = 'azadmu.owner@example.test'; employeeId = '123' }, @{ id = 'regular-user'; userPrincipalName = 'owner@example.test'; employeeId = '123'; mail = 'owner@example.test' }) } }
+    '/users?$top=999&$select=id,displayName,userPrincipalName,employeeId,mail' = @{ status = 200; body = @{ value = @(
+        @{ id = 'owner-1'; userPrincipalName = 'azadmu.owner@example.test'; employeeId = '123'; mail = 'admin-mail@example.test' }
+        @{ id = 'regular-user'; userPrincipalName = 'owner@example.test'; employeeId = '123'; mail = 'owner@example.test' }
+        @{ id = 'owner-2'; userPrincipalName = 'direct@example.test'; mail = 'direct-mail@example.test' }
+        @{ id = 'owner-3'; userPrincipalName = 'AZADMU.unmatched@example.test'; mail = 'unmatched-admin@example.test' }
+    ) } }
 }
 $catalogJson = ConvertTo-Json -InputObject $catalog -Depth 20
 $registrationsJson = ConvertTo-Json -InputObject $registrations -Depth 20
@@ -167,7 +174,10 @@ foreach ($mode in @('sequential', 'batched')) {
     $snapshots[$mode] = ConvertTo-Json (ConvertTo-TestCanonical $report) -Depth 60 -Compress
     $counts[$mode] = $script:GetCalls + $script:Batches.Count
     $app = @((Get-Val $report 'applications'))[0]
-    if ((Get-Str @((Get-Val $app 'owners'))[0] 'userEmail') -ne 'owner@example.test') { throw 'Owner contact matching changed.' }
+    $contacts = @((Get-Val $app 'owners'))
+    if ($contacts[0].userEmail -ne 'owner@example.test') { throw 'An admin owner must resolve to its regular account email.' }
+    if ($contacts[1].userEmail -ne 'direct-mail@example.test' -or $contacts[1].contactUserId -ne 'owner-2' -or $contacts[1].contactMatchStatus -ne 'MATCHED') { throw 'A regular owner with a Graph mail address must resolve without an employee ID.' }
+    if ($null -ne $contacts[2].userEmail -or $contacts[2].contactMatchStatus -ne 'MISSING_EMPLOYEE_ID') { throw 'An unmatched admin owner must not become a recipient.' }
     if (@((Get-Val $app 'assignments')).Count -ne 2) { throw 'Assignment pagination was lost.' }
     if ((Get-Str @((Get-Val (Get-Val $app 'applicationPermissionGrants') 'items'))[0] 'permission') -ne 'User.Read.All') { throw 'Resource permission-name resolution was lost.' }
     if ($snapshots[$mode] -match 'MUST_NOT_APPEAR') { throw 'Credential content leaked into the report.' }
