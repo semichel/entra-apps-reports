@@ -8,7 +8,7 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'Report.Common.ps1')
 . (Join-Path $PSScriptRoot 'Report.Render.ps1')
 
-$owner = @{ id = 'owner-1'; displayName = 'Owner'; userPrincipalName = 'azadmu.owner@example.test'; userEmail = 'owner@example.test'; contactMatchStatus = 'MATCHED' }
+$owner = @{ id = 'owner-1'; displayName = 'Owner'; userPrincipalName = 'azadmu.owner@example.test'; employeeId = '000123'; userEmail = 'owner@example.test'; contactMatchStatus = 'MATCHED' }
 $registration = @{ id = 'registration-1'; owners = @{ status = 'AVAILABLE'; items = @($owner, @{ id = 'owner-2'; userPrincipalName = 'azadmu.missing@example.test'; contactMatchStatus = 'AMBIGUOUS' }) } }
 $app = @{ displayName = '=Example'; notes = "First line`nSecond`tline – äö"; status = 'FAIL'; appId = 'client-1'; servicePrincipalId = 'spn-1'; owners = @($owner); ownerEvidenceStatus = 'AVAILABLE'; registration = $registration }
 $checks = @(

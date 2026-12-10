@@ -49,7 +49,8 @@ async function main() {
     const lines = text.split('\r\n').map(line => line.split('\t'));
     const value = (row, column) => lines[row][lines[0].indexOf(column)];
     assert.equal(lines.length, 5);
-    assert.equal(lines[0].length, 18);
+    assert.equal(lines[0].length, 19);
+    assert.equal(lines[0][9], 'EmployeeId');
     assert.ok(data.columns.includes('ActionSummary'));
     assert.ok(data.columns.includes('CorrectiveActions'));
     const actionData = context.EntraExcelData([{ ExcelRows: [{ ...rows[0], CheckTitle: 'Friendly title', ActionSummary: 'Missing configuration', CorrectiveActions: '1. Open app\n2. Save' }] }], tenant.CheckStatistics);
@@ -62,6 +63,9 @@ async function main() {
     assert.equal(value(4, 'Fail: Notes'), '');
     assert.match(value(1, 'Evidence'), /Missing notes with a tab and text/);
     assert.equal(value(1, 'OwnerAccount'), 'azadmu.owner@example.test');
+    assert.equal(value(1, 'EmployeeId'), '000123');
+    assert.equal(value(3, 'EmployeeId'), '');
+    assert.equal(value(4, 'EmployeeId'), '000123');
     assert.equal(value(1, 'UserEmail'), 'owner@example.test');
     assert.equal(value(3, 'UserEmail'), '');
     assert.equal(value(3, 'ContactMatchStatus'), 'AMBIGUOUS');

@@ -1,4 +1,4 @@
-const EntraExcelColumns = ['Application', 'Notes', 'AppId', 'ServicePrincipalId', 'RegistrationId', 'OwnerSource', 'OwnerId', 'OwnerName', 'OwnerAccount', 'UserEmail', 'ContactMatchStatus'];
+const EntraExcelColumns = ['Application', 'Notes', 'AppId', 'ServicePrincipalId', 'RegistrationId', 'OwnerSource', 'OwnerId', 'OwnerName', 'OwnerAccount', 'EmployeeId', 'UserEmail', 'ContactMatchStatus'];
 
 function EntraExcelData(tests, statistics = []) {
     const failures = tests.flatMap(test => test.ExcelRows || []).filter(row => row.Status === 'FAIL');
@@ -38,7 +38,7 @@ function EntraExcelExport() {
     const copy = async () => {
         try {
             await navigator.clipboard.writeText(EntraExcelText(rows, columns));
-            setMessage('Copied. Paste into Excel starting at cell A1.');
+            setMessage('Copied. Format column J (EmployeeId) as Text in Excel to preserve leading zeros, then paste at A1.');
         } catch {
             setMessage('Copy failed. Allow clipboard access in your browser and try again.');
         }

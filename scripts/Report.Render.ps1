@@ -314,6 +314,7 @@ function Get-ReportExcelRows {
                     Check = Get-Str $check 'Check'; Status = $(if ($IncludeAll) { Get-Str $App 'status' } else { 'FAIL' }); AppliesTo = $scope; Evidence = Get-Str $check 'Evidence'
                     CheckTitle = Get-Str $check 'Title'; ActionSummary = Get-Str $check 'Summary'; CorrectiveActions = $correctionText
                     OwnerSource = $source.name; OwnerId = Get-Str $owner 'id'; OwnerName = Get-Str $owner 'displayName'
+                    EmployeeId = Get-Str $owner 'employeeId'
                     OwnerAccount = Get-Str $owner 'userPrincipalName'; UserEmail = Get-Str $owner 'userEmail'; ContactMatchStatus = $match
                 }
             }
