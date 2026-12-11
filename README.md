@@ -1,5 +1,28 @@
 # Entra Apps Reports
 
+Read-only configuration checks for Entra enterprise applications and app registrations.
+
+## Report identity and permissions
+
+GitHub Actions uses a dedicated Entra service principal (SPN) through workload identity federation. The workflow reads these GitHub Actions variables or secrets. Secrets take priority if both are set.
+
+| Setting | Value |
+| --- | --- |
+| `AZURE_TENANT_ID` | Directory (tenant) ID of the tenant being reported on. |
+| `AZURE_CLIENT_ID` | Application (client) ID from the report reader's app registration. The SPN object ID is a separate identifier. |
+
+The federated credential on the reader's app registration uses issuer `https://token.actions.githubusercontent.com` and audience `api://AzureADTokenExchange`. Its subject must match the reporting repository's `main` branch. The standard subject is `repo:<owner>/<repository>:ref:refs/heads/main`. GitHub repositories with immutable subjects also include the owner and repository IDs. No client secret is needed. [GitHub OIDC reference](https://docs.github.com/en/actions/reference/security/oidc)
+
+Grant the reader these Microsoft Graph **Application permissions** with tenant admin consent.
+
+| Permission | Purpose |
+| --- | --- |
+| [`Application.Read.All`](https://learn.microsoft.com/en-us/graph/api/application-list?view=graph-rest-1.0) | Required for application and service principal inventory, including owners, assignments, permissions and credential metadata. |
+| [`User.Read.All`](https://learn.microsoft.com/en-us/graph/api/user-list?view=graph-rest-1.0) | Required to read employee IDs and mail addresses for owner contact matching. |
+| [`RoleManagement.Read.Directory`](https://learn.microsoft.com/en-us/graph/api/rbacapplication-list-roleassignments?view=graph-rest-1.0) | Optional. Adds direct active Entra directory role assignments. Without it, that evidence is shown as unavailable. |
+
+The report uses read permissions only. Email delivery is handled separately.
+
 ## Report rules
 
 [config/production.json](config/production.json) controls the report label, checks and exceptions.
