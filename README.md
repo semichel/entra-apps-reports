@@ -2,6 +2,13 @@
 
 Read-only configuration checks for Entra enterprise applications and app registrations.
 
+## How to use it
+
+1. In GitHub, open **Actions → Entra application report → Run workflow** and select `main`.
+2. Open **Open the interactive report** in the run summary. For an offline copy, select **Download HTML report and JSON data**, extract the archive, and open `report.html`.
+3. Select a count in **Results by check** to filter applications. Open an application to see its findings, evidence, and suggested fixes.
+4. To export, open **View → Excel → Copy to Excel**. Format column **J** (`EmployeeId`) as **Text** to retain leading zeros, paste into **A1**, and use **Data → Filter**.
+
 ## Report identity and permissions
 
 GitHub Actions uses a dedicated Entra service principal (SPN) through workload identity federation. The workflow reads these GitHub Actions variables or secrets. Secrets take priority if both are set.
