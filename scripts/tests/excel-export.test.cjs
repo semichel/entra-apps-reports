@@ -63,8 +63,11 @@ async function main() {
     assert.equal(value(3, 'EmployeeId'), '');
     assert.equal(value(4, 'EmployeeId'), '000123');
     assert.equal(value(1, 'UserEmail'), 'owner@example.test');
-    assert.equal(value(3, 'UserEmail'), '');
+    assert.equal(value(3, 'UserEmail'), 'Not found');
     assert.equal(value(3, 'ContactMatchStatus'), 'AMBIGUOUS');
+    const multiple = context.EntraExcelData([{ ExcelAppRows: [{ ...passed[0], UserEmail: 'one@example.test; two@example.test', ContactMatchStatus: 'MULTIPLE_MATCHES' }] }]);
+    const multipleText = context.EntraExcelText(multiple.rows, multiple.columns).split('\r\n').map(line => line.split('\t'));
+    assert.equal(multipleText[1][multipleText[0].indexOf('UserEmail')], 'one@example.test; two@example.test');
     assert.doesNotMatch(text, /How to fix|Open the app properties|Rotate the certificate/);
     assert.equal(value(1, 'Fail: RegistrationAdminOwner'), '');
     assert.equal(value(2, 'Fail: Notes'), '');

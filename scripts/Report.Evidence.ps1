@@ -15,7 +15,7 @@ function Get-OptionalEvidence {
     }
 }
 
-#= Resolve a single owner and preserve missing or ambiguous contact evidence
+#= Collect every regular-account mail address tied to an owner
 function Set-OwnerContactEvidence {
     param([System.Collections.IDictionary]$Owner, $ById, $ByEmployee, [string[]]$OwnerUpnPrefixes)
     $Owner['userEmail'] = $null; $Owner['contactUserId'] = $null; $Owner['contactUserPrincipalName'] = $null
@@ -32,21 +32,25 @@ function Set-OwnerContactEvidence {
     $Owner['@odata.type'] = '#microsoft.graph.user'
     $upn = Get-Str $user 'userPrincipalName'
     $mail = Get-Str $user 'mail'
-    $contact = $user
-    # The owner object ID already confirms the identity of a regular account with mail.
-    if ([string]::IsNullOrWhiteSpace($upn) -or (Test-AdminOwnerUpn $upn $OwnerUpnPrefixes) -or [string]::IsNullOrWhiteSpace($mail)) {
-        $employeeId = Get-Str $user 'employeeId'
-        if ([string]::IsNullOrWhiteSpace($employeeId)) { $Owner['contactMatchStatus'] = 'MISSING_EMPLOYEE_ID'; return }
-        $matches = @((Get-Val $ByEmployee $employeeId) | Where-Object { $null -ne $_ -and (Get-Str $_ 'id') -ne $ownerId })
-        if ($matches.Count -eq 0) { $Owner['contactMatchStatus'] = 'NO_REGULAR_ACCOUNT'; return }
-        if ($matches.Count -gt 1) { $Owner['contactMatchStatus'] = 'AMBIGUOUS'; return }
-        $contact = $matches[0]
-        $mail = Get-Str $contact 'mail'
+    $employeeId = Get-Str $user 'employeeId'
+    $matches = @(if (-not [string]::IsNullOrWhiteSpace($employeeId)) {
+        Get-Val $ByEmployee $employeeId | Where-Object { $null -ne $_ -and (Get-Str $_ 'id') -ne $ownerId }
+    })
+    if (-not [string]::IsNullOrWhiteSpace($upn) -and -not (Test-AdminOwnerUpn $upn $OwnerUpnPrefixes) -and -not [string]::IsNullOrWhiteSpace($mail)) {
+        $matches += $user
     }
-    $Owner['contactUserId'] = Get-Str $contact 'id'
-    $Owner['contactUserPrincipalName'] = Get-Str $contact 'userPrincipalName'
-    if ([string]::IsNullOrWhiteSpace($mail)) { $Owner['contactMatchStatus'] = 'MISSING_USER_EMAIL'; return }
-    $Owner['userEmail'] = $mail; $Owner['contactMatchStatus'] = 'MATCHED'
+    if (-not $matches.Count) {
+        $Owner['contactMatchStatus'] = if ([string]::IsNullOrWhiteSpace($employeeId)) { 'MISSING_EMPLOYEE_ID' } else { 'NO_REGULAR_ACCOUNT' }
+        return
+    }
+    if ($matches.Count -eq 1) {
+        $Owner['contactUserId'] = Get-Str $matches[0] 'id'
+        $Owner['contactUserPrincipalName'] = Get-Str $matches[0] 'userPrincipalName'
+    }
+    $emails = @($matches | ForEach-Object { Get-Str $_ 'mail' } | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } | Sort-Object -Unique)
+    if (-not $emails.Count) { $Owner['contactMatchStatus'] = 'MISSING_USER_EMAIL'; return }
+    $Owner['userEmail'] = $emails -join '; '
+    $Owner['contactMatchStatus'] = if ($matches.Count -gt 1) { 'MULTIPLE_MATCHES' } else { 'MATCHED' }
 }
 
 #= Supplement the core inventory using read-only Graph evidence

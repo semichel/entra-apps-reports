@@ -198,9 +198,13 @@ $sameId = @{ '456' = @($sourceUser, $regularUser) }
 $contact = @{ id = 'source' }
 Set-OwnerContactEvidence $contact $byId $sameId @('azadmu','azadma')
 if ($contact.contactUserId -ne 'regular') { throw 'The employee ID lookup must exclude the source account by object ID.' }
-$sameId['456'] += @{ id = 'another'; employeeId = '456'; userPrincipalName = 'another@example.test'; mail = 'another-mail@example.test' }
+$sameId['456'] += @(
+    @{ id = 'another'; employeeId = '456'; userPrincipalName = 'another@example.test'; mail = 'another-mail@example.test' }
+    @{ id = 'duplicate'; employeeId = '456'; userPrincipalName = 'duplicate@example.test'; mail = 'regular-mail@example.test' }
+    @{ id = 'no-mail'; employeeId = '456'; userPrincipalName = 'no-mail@example.test' }
+)
 Set-OwnerContactEvidence $contact $byId $sameId @('azadmu','azadma')
-if ($contact.contactMatchStatus -ne 'AMBIGUOUS' -or $null -ne $contact.userEmail) { throw 'Multiple eligible regular accounts must remain unresolved.' }
+if ($contact.contactMatchStatus -ne 'MULTIPLE_MATCHES' -or $contact.userEmail -ne 'another-mail@example.test; regular-mail@example.test' -or $null -ne $contact.contactUserId) { throw 'Multiple regular accounts must list each distinct address without singling out one account.' }
 $policy = Get-ReportRuleConfiguration @{ rules = @{ ownerUpnPrefix = @('azadmu','azadma') } }
 $finding = New-AdminOwnerFinding 'EnterpriseAdminOwner' 'Enterprise application' @($alternateAdmin) 'AVAILABLE' $policy.rules.ownerUpnPrefix
 if ($finding.status -ne 'PASS') { throw 'The owner check must accept the azadma prefix as well.' }

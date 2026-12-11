@@ -9,7 +9,9 @@ function EntraExcelData(tests, statistics = []) {
     for (const item of [...applications, ...failures]) {
         const key = JSON.stringify(EntraExcelColumns.map(column => item[column] ?? ''));
         if (!groups.has(key)) {
-            groups.set(key, Object.fromEntries(EntraExcelColumns.map(column => [column, item[column]])));
+            const row = Object.fromEntries(EntraExcelColumns.map(column => [column, item[column]]));
+            row.UserEmail ||= 'Not found';
+            groups.set(key, row);
         }
         if (item.Check && item.Status === 'FAIL') {
             const row = groups.get(key);

@@ -21,10 +21,11 @@ function Assert-MailJson {
 
 $owner = @{ id = '44444444-4444-4444-8444-444444444444'; '@odata.type' = '#microsoft.graph.user'; displayName = 'Example admin'; userPrincipalName = 'azadmu.owner@example.test'; userEmail = 'owner@example.test'; contactMatchStatus = 'MATCHED' }
 $unresolved = @{ id = '55555555-5555-4555-8555-555555555555'; '@odata.type' = '#microsoft.graph.user'; userPrincipalName = 'regular@example.test'; contactMatchStatus = 'MISSING_EMPLOYEE_ID' }
+$multiple = @{ id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'; '@odata.type' = '#microsoft.graph.user'; userPrincipalName = 'azadmu.multi@example.test'; userEmail = 'one@example.test; two@example.test'; contactMatchStatus = 'MULTIPLE_MATCHES' }
 $registration = @{ id = '33333333-3333-4333-8333-333333333333'; appId = '22222222-2222-4222-8222-222222222222'; displayName = 'JSON export example'; owners = @{ status = 'AVAILABLE'; items = @($unresolved) }; credentials = @(); federatedIdentityCredentials = @{ status = 'AVAILABLE'; items = @() } }
 $app = @{
     appId = $registration.appId; displayName = 'JSON export <example>'; servicePrincipalId = '66666666-6666-4666-8666-666666666666'
-    owners = @($owner); ownerEvidenceStatus = 'AVAILABLE'; registration = $registration; registrationAvailable = $true
+    owners = @($owner, $multiple); ownerEvidenceStatus = 'AVAILABLE'; registration = $registration; registrationAvailable = $true
     notes = ''; tags = @('production','business-critical'); protocol = 'OIDC'; assignmentRequired = $false; assignments = @(); redirectUris = @()
     credentials = @(@{ source = 'AppRegistration'; kind = 'keyCredentials'; keyId = '77777777-7777-4777-8777-777777777777'; startDateTime = [DateTimeOffset]::UtcNow.AddDays(-100).ToString('o'); endDateTime = [DateTimeOffset]::UtcNow.AddDays(700).ToString('o') })
     findings = @()
@@ -40,8 +41,11 @@ Assert-MailJson ($data.kind -eq 'entra-apps-notifications' -and $data.schemaVers
 Assert-MailJson ($data.objects -is [array] -and $data.objects.Count -eq 2) 'Linked registration is combined; standalone registration retained'
 $object = @($data.objects | Where-Object { $_.appId -eq $app.appId })[0]
 Assert-MailJson ($object.tags -contains 'production' -and $object.tags -contains 'business-critical') 'Native tags preserved'
-Assert-MailJson ($object.owners.Count -eq 2 -and $object.owners[0].readyToSend -is [bool]) 'Owners retained with native booleans'
-Assert-MailJson ($object.owners[0].recipientEmail -eq 'owner@example.test' -and $null -eq $object.owners[1].recipientEmail) 'No guessed address for unresolved contact'
+Assert-MailJson ($object.owners.Count -eq 3 -and $object.owners[0].readyToSend -is [bool]) 'Owners retained with native booleans'
+$unresolvedMail = $object.owners | Where-Object contactMatchStatus -eq 'MISSING_EMPLOYEE_ID'
+Assert-MailJson ($object.owners[0].recipientEmail -eq 'owner@example.test' -and $null -eq $unresolvedMail.recipientEmail) 'No guessed address for unresolved contact'
+$multipleMail = $object.owners | Where-Object contactMatchStatus -eq 'MULTIPLE_MATCHES'
+Assert-MailJson ($multipleMail.userEmail -eq $multiple.userEmail -and -not $multipleMail.readyToSend -and $null -eq $multipleMail.recipientEmail) 'Multiple addresses are available to review without setting a single send-ready recipient'
 Assert-MailJson (@($object.findings | Where-Object { $_.status -eq 'WARN' }).Count -gt 0 -and @($object.findings | Where-Object { $_.status -eq 'PASS' }).Count -gt 0) 'WARN and PASS evidence remains available'
 $assignment = @($object.findings | Where-Object { $_.checkId -eq 'Assignments' })[0]
 Assert-MailJson ($assignment.status -eq 'FAIL' -and $assignment.appliesTo -eq 'Enterprise application / SPN' -and $assignment.actions -is [array] -and $assignment.actions.Count -gt 0) 'Failed check includes correction steps and correct scope'

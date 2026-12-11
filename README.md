@@ -9,6 +9,8 @@ Read-only configuration checks for Entra enterprise applications and app registr
 3. Select a count in **Results by check** to filter applications. Open an application to see its findings, evidence, and suggested fixes.
 4. To export, open **View → Excel → Copy to Excel**. Format column **J** (`EmployeeId`) as **Text** to retain leading zeros, then paste into **A1**. Each **Fail** column contains that check's details. Use **Text Filters → Begins With → FAIL** on the check you want.
 
+`UserEmail` lists matching regular-account addresses separated by semicolons, or `Not found` when no address is available.
+
 ## Report identity and permissions
 
 GitHub Actions uses a dedicated Entra service principal (SPN) through workload identity federation. The workflow reads these GitHub Actions variables or secrets. Secrets take priority if both are set.
