@@ -7,7 +7,7 @@ Read-only configuration checks for Entra enterprise applications and app registr
 1. In GitHub, open **Actions → Entra application report → Run workflow** and select `main`.
 2. Open **Open the interactive report** in the run summary. For an offline copy, select **Download HTML report and JSON data**, extract the archive, and open `report.html`.
 3. Select a count in **Results by check** to filter applications. Open an application to see its findings, evidence, and suggested fixes.
-4. To export, open **View → Excel → Copy to Excel**. Format column **J** (`EmployeeId`) as **Text** to retain leading zeros, paste into **A1**, and use **Data → Filter**.
+4. To export, open **View → Excel → Copy to Excel**. Format column **J** (`EmployeeId`) as **Text** to retain leading zeros, then paste into **A1**. Each **Fail** column contains that check's details. Use **Text Filters → Begins With → FAIL** on the check you want.
 
 ## Report identity and permissions
 

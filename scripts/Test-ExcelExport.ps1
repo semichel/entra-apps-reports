@@ -12,9 +12,9 @@ $owner = @{ id = 'owner-1'; displayName = 'Owner'; userPrincipalName = 'azadmu.o
 $registration = @{ id = 'registration-1'; owners = @{ status = 'AVAILABLE'; items = @($owner, @{ id = 'owner-2'; userPrincipalName = 'azadmu.missing@example.test'; contactMatchStatus = 'AMBIGUOUS' }) } }
 $app = @{ displayName = '=Example'; notes = "First line`nSecond`tline – äö"; status = 'FAIL'; appId = 'client-1'; servicePrincipalId = 'spn-1'; owners = @($owner); ownerEvidenceStatus = 'AVAILABLE'; registration = $registration }
 $checks = @(
-    @{ Check = 'Notes'; AppliesTo = 'Enterprise application / SPN'; Evidence = "Missing notes`nwith a tab`tand text" }
+    @{ Check = 'Notes'; AppliesTo = 'Enterprise application / SPN'; Summary = 'Notes are missing'; Actions = @('Open the app properties', 'Add Notes and save'); Evidence = "Missing notes`nwith a tab`tand text" }
     @{ Check = 'RegistrationAdminOwner'; AppliesTo = 'App registration'; Evidence = 'Registration finding' }
-    @{ Check = 'CredentialDates'; AppliesTo = 'Both / combined'; Evidence = 'Expired certificate' }
+    @{ Check = 'CredentialDates'; AppliesTo = 'Both / combined'; Summary = 'A certificate expired'; Actions = @('Rotate the certificate'); Evidence = 'Expired certificate' }
 )
 $rows = @(Get-ReportExcelRows $app $checks)
 if ($rows.Count -ne 6) { throw 'Expected one row per check and owner in the affected scopes.' }
