@@ -41,7 +41,7 @@ function Expand-ReportRemediationText {
     foreach ($match in [regex]::Matches($Text, '\{\{([A-Za-z][A-Za-z0-9]*)\}\}')) {
         $key = $match.Groups[1].Value
         if (-not $Rules.Contains($key)) { throw "Unknown remediation placeholder: $key." }
-        $Text = $Text.Replace($match.Value, [string](Get-Val $Rules $key))
+        $Text = $Text.Replace($match.Value, ((Get-Val $Rules $key) -join ', '))
     }
     return $Text
 }
@@ -66,11 +66,11 @@ function Set-ReportRemediation {
 #= Merge defaults and reject invalid policy settings before collection
 function Get-ReportRuleConfiguration {
     param($Config)
-    $defaults = [ordered]@{ ownerUpnPrefix = 'azadmu'; minimumAdminOwners = 1; requireNotes = $true; requireAssignment = $true; requireRedirectUris = $true; allowLocalhostHttp = $true; requireMatchingOwners = $true; checkImplicitFlow = $true; maxSecretLifetimeDays = 90; maxCertificateLifetimeDays = 365; credentialWarningDays = 30 }
+    $defaults = [ordered]@{ ownerUpnPrefix = @('azadmu','azadma'); minimumAdminOwners = 1; requireNotes = $true; requireAssignment = $true; requireRedirectUris = $true; allowLocalhostHttp = $true; requireMatchingOwners = $true; checkImplicitFlow = $true; maxSecretLifetimeDays = 90; maxCertificateLifetimeDays = 365; credentialWarningDays = 30 }
     $rules = Get-Val $Config 'rules'
     if ($null -eq $rules) { $rules = @{} }
     if ($null -ne $rules -and $rules -isnot [Collections.IDictionary]) { throw 'rules must be a JSON object.' }
-    $normalizedRules = @{}; foreach ($key in $rules.Keys) { $normalizedRules[$key] = Get-Val $rules $key }
+    $normalizedRules = @{}; foreach ($key in $rules.Keys) { $normalizedRules[$key] = $rules[$key] }
     if (-not $normalizedRules.ContainsKey('requireNotes')) {
         if ($normalizedRules.ContainsKey('requireEnterpriseDescription')) { $normalizedRules['requireNotes'] = $normalizedRules['requireEnterpriseDescription'] }
         elseif ($normalizedRules.ContainsKey('requireDescriptions')) { $normalizedRules['requireNotes'] = $normalizedRules['requireDescriptions'] }
@@ -79,7 +79,7 @@ function Get-ReportRuleConfiguration {
     $rules = $normalizedRules
     $defaults['minimumEnterpriseAdminOwners'] = 1; $defaults['minimumRegistrationAdminOwners'] = 1
     foreach ($key in @($rules.Keys)) {
-        if ($key -notin @($defaults.Keys)) { throw "Unknown rule setting: $key." }; $defaults[$key] = Get-Val $rules $key
+        if ($key -notin @($defaults.Keys)) { throw "Unknown rule setting: $key." }; $defaults[$key] = $rules[$key]
     }
     foreach ($key in @('requireNotes','requireAssignment','requireRedirectUris','allowLocalhostHttp','requireMatchingOwners','checkImplicitFlow')) {
         if ($defaults[$key] -isnot [bool]) { throw "$key must be true or false." }
@@ -89,7 +89,11 @@ function Get-ReportRuleConfiguration {
     }
     if (-not $rules.Contains('minimumEnterpriseAdminOwners')) { $defaults['minimumEnterpriseAdminOwners'] = $defaults['minimumAdminOwners'] }
     if (-not $rules.Contains('minimumRegistrationAdminOwners')) { $defaults['minimumRegistrationAdminOwners'] = $defaults['minimumAdminOwners'] }
-    if ($defaults.ownerUpnPrefix -isnot [string] -or [string]::IsNullOrWhiteSpace($defaults.ownerUpnPrefix) -or $defaults.ownerUpnPrefix -match '[\s*?\[\]@]') { throw 'ownerUpnPrefix must be a nonempty literal UPN prefix without spaces, @ or wildcards.' }
+    $prefixes = $defaults.ownerUpnPrefix
+    if (($prefixes -isnot [string] -and $prefixes -isnot [array]) -or @($prefixes).Count -eq 0) { throw 'ownerUpnPrefix must be a string or a nonempty array of strings.' }
+    foreach ($prefix in @($prefixes)) {
+        if ($prefix -isnot [string] -or [string]::IsNullOrWhiteSpace($prefix) -or $prefix -match '[\s*?\[\]@]') { throw 'Each ownerUpnPrefix must be a nonempty literal UPN prefix without spaces, @ or wildcards.' }
+    }
     $names = @('Assignments','RedirectUriSecurity','CredentialDates','FederatedCredentials','ClientSecrets','ImplicitFlow','OwnersMatch','EnterpriseAdminOwner','RegistrationAdminOwner','Notes')
     $disabled = @((Get-Val $Config 'disabledChecks') | Where-Object { $null -ne $_ -and $_ -notin @('RegistrationDescription','GroupAssignmentsPreferred') } | ForEach-Object { if ($_ -eq 'EnterpriseDescription') { 'Notes' } elseif ($_ -eq 'AssignmentRequired') { 'Assignments' } else { $_ } })
     foreach ($name in $disabled) {
@@ -181,14 +185,23 @@ function Update-ReportCredentialPolicy {
     }
 }
 
+#= Identify configured admin accounts consistently for checks and email matching
+function Test-AdminOwnerUpn {
+    param([string]$Upn, [string[]]$Prefixes)
+    foreach ($prefix in $Prefixes) {
+        if ($prefix -and $Upn.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)) { return $true }
+    }
+    return $false
+}
+
 #= Require at least one human administrator owner using the company UPN convention
 function New-AdminOwnerFinding {
-    param([string]$Rule, [string]$Label, $Owners, [string]$Availability = 'AVAILABLE', [string]$Prefix = 'azadmu', [int]$Minimum = 1)
+    param([string]$Rule, [string]$Label, $Owners, [string]$Availability = 'AVAILABLE', [string[]]$Prefix, [int]$Minimum = 1)
     $items = @($Owners | Where-Object { $null -ne $_ })
-    $admins = @($items | Where-Object { (Get-Str $_ '@odata.type') -eq '#microsoft.graph.user' -and ([string](Get-Str $_ 'userPrincipalName')).StartsWith($Prefix, [StringComparison]::OrdinalIgnoreCase) })
+    $admins = @($items | Where-Object { (Get-Str $_ '@odata.type') -eq '#microsoft.graph.user' -and (Test-AdminOwnerUpn (Get-Str $_ 'userPrincipalName') $Prefix) })
     $unknown = @($items | Where-Object { ((Get-Str $_ '@odata.type') -eq '#microsoft.graph.user' -or -not (Get-Str $_ '@odata.type')) -and [string]::IsNullOrWhiteSpace((Get-Str $_ 'userPrincipalName')) })
     $status = if ($Availability -ne 'AVAILABLE') { 'UNKNOWN' } elseif ($admins.Count -ge $Minimum) { 'PASS' } elseif ($unknown.Count) { 'UNKNOWN' } else { 'FAIL' }
-    $evidence = "$Label requires at least $Minimum user owner(s) whose UPN starts with $Prefix. Matching admin owners: $($admins.Count); total owners: $($items.Count)."
+    $evidence = "$Label requires at least $Minimum user owner(s) whose UPN starts with an allowed prefix ($($Prefix -join ', ')). Matching admin owners: $($admins.Count); total owners: $($items.Count)."
     if ($status -eq 'UNKNOWN') { $evidence += ' Owner evidence or UPN is unavailable; collect again with directory read access to verify.' }
     return New-Finding $Rule $status $evidence
 }

@@ -37,7 +37,7 @@ The report uses read permissions only. Email delivery is handled separately.
 | Setting | What it controls |
 | --- | --- |
 | `tenantDisplayName` | Tenant label shown in the report. |
-| `ownerUpnPrefix` | Admin owner sign-in prefix. Defaults to `azadmu`. |
+| `ownerUpnPrefix` | Admin account sign-in prefixes for owner checks and contact matching. Defaults to `["azadmu", "azadma"]`. A single prefix string also works. |
 | `minimumEnterpriseAdminOwners`, `minimumRegistrationAdminOwners` | Minimum admin owners on the enterprise application and app registration, respectively. Both default to `1`. |
 | `requireMatchingOwners` | Compares the two owner lists for review. Defaults to `true`. |
 | `requireNotes`, `requireAssignment` | Check enterprise application Notes and require at least one assignment with assignment enforcement enabled. Both default to `true`. |

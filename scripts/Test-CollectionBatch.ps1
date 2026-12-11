@@ -135,11 +135,12 @@ $registrations = @(@{ id = 'reg-1'; appId = 'app-1'; displayName = 'Registration
 $owner = @{ id = 'owner-1'; '@odata.type' = '#microsoft.graph.user'; userPrincipalName = 'azadmu.owner@example.test' }
 $directOwner = @{ id = 'owner-2'; '@odata.type' = '#microsoft.graph.user'; userPrincipalName = 'direct@example.test' }
 $adminWithoutId = @{ id = 'owner-3'; '@odata.type' = '#microsoft.graph.user'; userPrincipalName = 'AZADMU.unmatched@example.test' }
+$alternateAdmin = @{ id = 'owner-4'; '@odata.type' = '#microsoft.graph.user'; userPrincipalName = 'azadma.owner@example.test' }
 $ownerSelect = '?$select=id,displayName,userPrincipalName'
 $assignmentSelect = '?$select=id,principalId,principalDisplayName,principalType,appRoleId,resourceId'
 $grantSelect = '?$select=id,appRoleId,resourceId,resourceDisplayName,principalId'
 $script:Routes = @{
-    ('/servicePrincipals/sp-1/owners' + $ownerSelect) = @{ status = 200; body = @{ value = @($owner, $directOwner, $adminWithoutId) } }
+    ('/servicePrincipals/sp-1/owners' + $ownerSelect) = @{ status = 200; body = @{ value = @($owner, $directOwner, $adminWithoutId, $alternateAdmin) } }
     ('/servicePrincipals/sp-1/appRoleAssignedTo' + $assignmentSelect) = @{ status = 200; body = @{ value = @(@{ id = 'assignment-1'; principalId = 'user-1'; principalType = 'User' }); '@odata.nextLink' = 'https://graph.microsoft.com/v1.0/servicePrincipals/sp-1/appRoleAssignedTo?page=2' } }
     '/servicePrincipals/sp-1/appRoleAssignedTo?page=2' = @{ status = 200; body = @{ value = @(@{ id = 'assignment-2'; principalId = 'group-1'; principalType = 'Group' }) } }
     ('/servicePrincipals/sp-1/appRoleAssignments' + $grantSelect) = @{ status = 200; body = @{ value = @(@{ id = 'grant-1'; resourceId = 'graph-resource'; appRoleId = 'read-role' }) } }
@@ -153,6 +154,7 @@ $script:Routes = @{
         @{ id = 'regular-user'; userPrincipalName = 'owner@example.test'; employeeId = '123'; mail = 'owner@example.test' }
         @{ id = 'owner-2'; userPrincipalName = 'direct@example.test'; mail = 'direct-mail@example.test' }
         @{ id = 'owner-3'; userPrincipalName = 'AZADMU.unmatched@example.test'; mail = 'unmatched-admin@example.test' }
+        @{ id = 'owner-4'; userPrincipalName = 'azadma.owner@example.test'; employeeId = '123' }
     ) } }
 }
 $catalogJson = ConvertTo-Json -InputObject $catalog -Depth 20
@@ -178,6 +180,7 @@ foreach ($mode in @('sequential', 'batched')) {
     if ($contacts[0].userEmail -ne 'owner@example.test') { throw 'An admin owner must resolve to its regular account email.' }
     if ($contacts[1].userEmail -ne 'direct-mail@example.test' -or $contacts[1].contactUserId -ne 'owner-2' -or $contacts[1].contactMatchStatus -ne 'MATCHED') { throw 'A regular owner with a Graph mail address must resolve without an employee ID.' }
     if ($null -ne $contacts[2].userEmail -or $contacts[2].contactMatchStatus -ne 'MISSING_EMPLOYEE_ID') { throw 'An unmatched admin owner must not become a recipient.' }
+    if ($contacts[3].contactMatchStatus -ne 'MATCHED' -or $contacts[3].contactUserId -ne 'regular-user' -or $contacts[3].userEmail -ne 'owner@example.test') { throw 'The azadma owner must resolve to the regular account when both admin prefixes are configured.' }
     if (@((Get-Val $app 'assignments')).Count -ne 2) { throw 'Assignment pagination was lost.' }
     if ((Get-Str @((Get-Val (Get-Val $app 'applicationPermissionGrants') 'items'))[0] 'permission') -ne 'User.Read.All') { throw 'Resource permission-name resolution was lost.' }
     if ($snapshots[$mode] -match 'MUST_NOT_APPEAR') { throw 'Credential content leaked into the report.' }
@@ -185,3 +188,20 @@ foreach ($mode in @('sequential', 'batched')) {
 if ($snapshots['sequential'] -ne $snapshots['batched']) { throw 'Collected evidence or governance results changed after batching.' }
 if ($counts['batched'] -ne 4 -or $counts['sequential'] -ne 10) { throw 'Unexpected collection request counts.' }
 Write-Host ('Full evidence and governance parity passed: {0} sequential requests versus {1} batch/catalog requests.' -f $counts['sequential'], $counts['batched']) -ForegroundColor Green
+
+$legacy = Get-ReportRuleConfiguration @{ rules = @{ ownerUpnPrefix = 'azadmu' } }
+if ((Get-Str $legacy.rules 'ownerUpnPrefix') -ne 'azadmu') { throw 'Legacy single-prefix configuration must still work.' }
+$sourceUser = @{ id = 'source'; employeeId = '456'; userPrincipalName = 'source@example.test' }
+$regularUser = @{ id = 'regular'; employeeId = '456'; userPrincipalName = 'regular@example.test'; mail = 'regular-mail@example.test' }
+$byId = @{ source = $sourceUser }
+$sameId = @{ '456' = @($sourceUser, $regularUser) }
+$contact = @{ id = 'source' }
+Set-OwnerContactEvidence $contact $byId $sameId @('azadmu','azadma')
+if ($contact.contactUserId -ne 'regular') { throw 'The employee ID lookup must exclude the source account by object ID.' }
+$sameId['456'] += @{ id = 'another'; employeeId = '456'; userPrincipalName = 'another@example.test'; mail = 'another-mail@example.test' }
+Set-OwnerContactEvidence $contact $byId $sameId @('azadmu','azadma')
+if ($contact.contactMatchStatus -ne 'AMBIGUOUS' -or $null -ne $contact.userEmail) { throw 'Multiple eligible regular accounts must remain unresolved.' }
+$policy = Get-ReportRuleConfiguration @{ rules = @{ ownerUpnPrefix = @('azadmu','azadma') } }
+$finding = New-AdminOwnerFinding 'EnterpriseAdminOwner' 'Enterprise application' @($alternateAdmin) 'AVAILABLE' $policy.rules.ownerUpnPrefix
+if ($finding.status -ne 'PASS') { throw 'The owner check must accept the azadma prefix as well.' }
+if ((Expand-ReportRemediationText '{{ownerUpnPrefix}}' $policy.rules) -ne 'azadmu, azadma') { throw 'Remediation must show both configured prefixes.' }

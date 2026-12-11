@@ -1,7 +1,7 @@
 {
   "tenantDisplayName": "Production",
   "rules": {
-    "ownerUpnPrefix": "azadmu",
+    "ownerUpnPrefix": ["azadmu", "azadma"],
     "minimumEnterpriseAdminOwners": 1,
     "minimumRegistrationAdminOwners": 1,
     "requireNotes": true,

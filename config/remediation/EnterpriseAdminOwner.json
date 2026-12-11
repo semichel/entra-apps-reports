@@ -1,10 +1,10 @@
 {
   "title": "Enterprise application administrator owners",
   "FAIL": {
-    "summary": "The enterprise application needs at least {{minimumEnterpriseAdminOwners}} user owner(s) whose UPN starts with {{ownerUpnPrefix}}.",
+    "summary": "The enterprise application needs at least {{minimumEnterpriseAdminOwners}} user owner(s) with an allowed UPN prefix ({{ownerUpnPrefix}}).",
     "actions": [
       "In Entra admin center, open Enterprise applications and locate this application using its enterprise application Object ID.",
-      "Open Owners and add the responsible administrator account. Its UPN must start with {{ownerUpnPrefix}}.",
+      "Open Owners and add the responsible administrator account. Its UPN must start with an allowed prefix ({{ownerUpnPrefix}}).",
       "Ensure at least {{minimumEnterpriseAdminOwners}} qualifying administrator owner(s) are listed, then run the report again. Registration owners are checked separately and may be different people."
     ]
   },

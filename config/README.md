@@ -8,7 +8,7 @@ Enterprise application means the local **service principal (SPN)**. App registra
 
 | Setting | Default | Purpose and result | Risk addressed and limits |
 |---|---|---|---|
-| `ownerUpnPrefix` | `"azadmu"` | Identifies user owners whose UPN starts with this prefix, ignoring case. Used by both owner checks and to exclude admin accounts from regular-user contact matching. | Supports the company's separation between administrative and regular accounts. A name prefix alone does not prove that an account has an admin role, uses MFA, is enabled or belongs to the correct person. |
+| `ownerUpnPrefix` | `["azadmu", "azadma"]` | Accepts a single prefix string or an array of prefixes. Owner checks and contact matching use these prefixes to identify admin accounts, ignoring case. | A prefix is a naming convention. Admin roles, MFA, and account ownership need separate verification. |
 | `minimumEnterpriseAdminOwners` | `1` | `EnterpriseAdminOwner`: require this many matching user owners on the enterprise application. Insufficient owners produce FAIL; unreadable owner evidence produces UNKNOWN unless enough matching owners are already known. | Reduces ownerless enterprise applications and unclear responsibility for local SSO, provisioning and assignment configuration. One owner satisfies this policy but leaves dependency on one person. More owners also means more people able to manage the application. |
 | `minimumRegistrationAdminOwners` | `1` | `RegistrationAdminOwner`: independently require this many matching user owners on the app registration. Insufficient owners produce FAIL; insufficient readable evidence produces UNKNOWN. | Reduces orphaned registrations and unclear responsibility for credentials and application configuration. The check counts owners; it does not verify their suitability, employment status or actual credential-management practices. |
 | `requireNotes` | `true` | `Notes`: require nonempty **Notes** on the enterprise application / SPN (Graph `notes`). Edit in Entra → Enterprise applications → select app → Properties → Notes → Save. Empty or whitespace-only Notes produce WARN; `false` produces SKIPPED. | Helps identify the application's purpose during reviews and incident response, reducing operational uncertainty. Any nonempty text passes; correctness, order numbers and standard wording are not checked. |
@@ -19,7 +19,7 @@ Enterprise application means the local **service principal (SPN)**. App registra
 | `maxCertificateLifetimeDays` | `365` | `CredentialDates`: maximum certificate lifetime, calculated from start to end date and rounded up to whole days. Exceeding the limit produces FAIL. | Encourages periodic replacement and limits the validity period of credentials backed by a compromised private key. Does not inspect private-key protection, certificate trust or runtime use. |
 | `credentialWarningDays` | `30` | `CredentialDates`: WARN when a nonexpired, otherwise valid credential has this many or fewer whole days left. Future start dates also produce WARN. Expired credentials and invalid date ranges produce WARN for secrets and FAIL for certificates; unparseable dates produce UNKNOWN. | Gives time to replace credentials before authentication failures or outages. The report does not rotate credentials, send notifications or determine whether an expired key is still used. |
 
-Owner management and assignment requirements are established Entra controls; the configured minimum of one owner and the `azadmu` convention are this project's policy choices. Microsoft recommends at least two owners where possible. See [enterprise application ownership](https://learn.microsoft.com/en-us/entra/identity/enterprise-apps/overview-assign-app-owners) and [application access management](https://learn.microsoft.com/en-us/entra/identity/enterprise-apps/what-is-access-management).
+Owner management and assignment requirements are established Entra controls. The minimum of one admin owner and the accepted prefixes are the project's policy choices. Microsoft recommends at least two owners where possible. See [enterprise application ownership](https://learn.microsoft.com/en-us/entra/identity/enterprise-apps/overview-assign-app-owners) and [application access management](https://learn.microsoft.com/en-us/entra/identity/enterprise-apps/what-is-access-management).
 
 Credential lifetime and redirect validation address only the metadata collected by this report. Broader application security considerations are described in [Microsoft's application-property security guidance](https://learn.microsoft.com/en-us/entra/identity-platform/security-best-practices-for-app-registration).
 
@@ -94,7 +94,7 @@ For example, the FAIL section of `EnterpriseAdminOwner.json` can contain:
   "summary": "Add a responsible administrator owner to this enterprise application.",
   "actions": [
     "Open Enterprise applications and locate this application using its Object ID.",
-    "Open Owners and add an administrator account whose UPN starts with {{ownerUpnPrefix}}.",
+    "Open Owners and add an administrator account with an allowed UPN prefix ({{ownerUpnPrefix}}).",
     "Keep at least {{minimumEnterpriseAdminOwners}} qualifying owner(s), then run the report again."
   ]
 }

@@ -425,7 +425,7 @@ function Get-ReportResults {
     $coverage = ''
     $configuration = Get-Val $Report 'ruleConfiguration'
     foreach ($key in $configuration.rules.Keys) {
-        $rows.Add(@($key, (Get-Val $configuration.rules $key)))
+        $rows.Add(@($key, ((Get-Val $configuration.rules $key) -join ', ')))
     }
     $coverage += New-ReportSection 'Applied report rules' @('Rule setting','Value') $rows
     $rows.Clear()
