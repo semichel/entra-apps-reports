@@ -13,9 +13,9 @@ Read-only configuration checks for Entra enterprise applications and app registr
 
 ### Test locally on Windows
 
-Double-click [Run-ManualReport.bat](Run-ManualReport.bat), enter the intended Entra tenant ID, and sign in. The runner needs PowerShell 7 and `Microsoft.Graph.Authentication`. It uses your account's delegated `Application.Read.All` and `User.Read.All` permissions and writes `report.html`, `report.json`, and `mail-findings.json` to `reports/manual`. [Microsoft Graph sign-in reference](https://learn.microsoft.com/en-us/powershell/module/microsoft.graph.authentication/connect-mggraph?view=graph-powershell-1.0)
+Open the `test` folder and run [Run-TestReport.bat](test/Run-TestReport.bat) once to create `config.local.json`. Fill in `tenantId`, `clientId`, and `clientSecret` using the secret **value** from the app registration. Git ignores `config.local.json`. The runner needs PowerShell 7, `Microsoft.Graph.Authentication`, and an app with the Graph application permissions listed below. [Microsoft Graph app authentication](https://learn.microsoft.com/en-us/powershell/module/microsoft.graph.authentication/connect-mggraph?view=graph-powershell-1.0)
 
-If the browser sign-in fails, run `Run-ManualReport.bat -UseDeviceCode` from Command Prompt. The local run tests the collector and exports. GitHub tests the workload identity separately.
+Run the batch file again and open `reports/test/report.html`. The same folder also contains `report.json` and `mail-findings.json`. The local run uses the report rules in `config/production.json` and tests the collector and exports. GitHub verifies workload identity federation separately.
 
 ## Report identity and permissions
 
