@@ -2,15 +2,6 @@ name: Entra application report
 run-name: Entra application report - ${{ github.ref_name }}
 on:
   workflow_dispatch:
-    inputs:
-      benchmark:
-        description: Measure collection without publishing reports
-        type: boolean
-        default: false
-      full_user_scan:
-        description: Bypass the user bookmark for this run
-        type: boolean
-        default: false
 concurrency:
   group: entra-report-pages
   cancel-in-progress: false
@@ -26,6 +17,8 @@ jobs:
   report:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    outputs:
+      publish: ${{ steps.deployment.outputs.publish }}
     defaults:
       run:
         shell: pwsh
@@ -50,6 +43,7 @@ jobs:
           $visibility = gh api "repos/$env:GITHUB_REPOSITORY" --jq '.visibility'
           if ($LASTEXITCODE -ne 0 -or $visibility -notin @('public', 'private', 'internal')) { throw 'Could not verify repository visibility.' }
           "visibility=$visibility" >> $env:GITHUB_OUTPUT
+          if ($visibility -in @('private', 'internal')) { 'publish=true' >> $env:GITHUB_OUTPUT }
       - name: Verify collection and Excel exports offline
         run: |
           $ErrorActionPreference = 'Stop'
@@ -59,7 +53,6 @@ jobs:
           ./scripts/Test-MailJson.ps1
       - name: Check bookmark configuration
         id: bookmark
-        if: ${{ !inputs.full_user_scan }}
         env:
           REPOSITORY_VISIBILITY: ${{ steps.deployment.outputs.visibility }}
           USER_DELTA_CACHE_KEY: ${{ secrets.USER_DELTA_CACHE_KEY }}
@@ -92,7 +85,7 @@ jobs:
           allow-no-subscriptions: true
       - name: Generate report
         env:
-          BENCHMARK: ${{ inputs.benchmark }}
+          PUBLISH_REPORT: ${{ steps.deployment.outputs.publish }}
           USER_DELTA_MODE: ${{ steps.bookmark.outputs.mode }}
           USER_DELTA_CACHE_KEY: ${{ secrets.USER_DELTA_CACHE_KEY }}
         run: |
@@ -121,12 +114,12 @@ jobs:
           }
           $env:IACPORTAL_LOG = Join-Path $env:RUNNER_TEMP 'report-collection.log'
           try {
-            if ($env:BENCHMARK -eq 'true') {
+            if ($env:PUBLISH_REPORT -eq 'true') {
+              ./scripts/Export-EntraAppsReport.ps1 @parameters
+            } else {
               $ProgressPreference = 'SilentlyContinue'
               try { ./scripts/Export-EntraAppsReport.ps1 @parameters 3>$null 6>$null }
-              catch { throw 'Benchmark collection failed. Report output was suppressed.' }
-            } else {
-              ./scripts/Export-EntraAppsReport.ps1 @parameters
+              catch { throw 'Timing run failed during report collection.' }
             }
             $timings = Get-Content -LiteralPath $env:IACPORTAL_LOG | Where-Object {
               $_ -match '^\S+ (User directory (?:full|incremental) (?:delta )?scan:|Total collection and rendering time:)'
@@ -143,7 +136,7 @@ jobs:
           path: ${{ runner.temp }}/entra-user-delta
           key: entra-user-delta-v1-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Upload report and evidence
-        if: ${{ !inputs.benchmark }}
+        if: steps.deployment.outputs.publish == 'true'
         id: artifact
         uses: actions/upload-artifact@v4
         with:
@@ -153,7 +146,7 @@ jobs:
             reports/latest/report.json
           if-no-files-found: error
       - name: Upload notification JSON
-        if: ${{ !inputs.benchmark }}
+        if: steps.deployment.outputs.publish == 'true'
         id: mail
         uses: actions/upload-artifact@v4
         with:
@@ -161,7 +154,7 @@ jobs:
           path: reports/latest/mail-findings.json
           if-no-files-found: error
       - name: Link report evidence artifact
-        if: ${{ !inputs.benchmark }}
+        if: steps.deployment.outputs.publish == 'true'
         env:
           REPORT_ARTIFACT_URL: ${{ steps.artifact.outputs.artifact-url }}
           MAIL_ARTIFACT_URL: ${{ steps.mail.outputs.artifact-url }}
@@ -169,19 +162,19 @@ jobs:
           "[Download HTML report and JSON data]($env:REPORT_ARTIFACT_URL)" | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
           "[Download notification JSON]($env:MAIL_ARTIFACT_URL)" | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
       - name: Prepare HTML website
-        if: ${{ !inputs.benchmark }}
+        if: steps.deployment.outputs.publish == 'true'
         run: |
           $ErrorActionPreference = 'Stop'
           New-Item -ItemType Directory -Path site -Force | Out-Null
           Copy-Item -LiteralPath reports/latest/report.html -Destination site/index.html
           New-Item -ItemType File -Path site/.nojekyll -Force | Out-Null
       - name: Upload Pages website
-        if: ${{ !inputs.benchmark }}
+        if: steps.deployment.outputs.publish == 'true'
         uses: actions/upload-pages-artifact@v4
         with:
           path: site/
   deploy:
-    if: ${{ !inputs.benchmark }}
+    if: needs.report.outputs.publish == 'true'
     needs: report
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -204,8 +197,8 @@ jobs:
           $pages = $site | ConvertFrom-Json -AsHashtable
           if ($pages['public'] -isnot [bool]) { throw 'Could not verify Pages visibility. Deployment stopped.' }
           $visibility = gh api "repos/$env:GITHUB_REPOSITORY" --jq '.visibility'
-          if ($LASTEXITCODE -ne 0 -or $visibility -notin @('public', 'private', 'internal')) { throw 'Could not verify repository visibility. Deployment stopped.' }
-          if ($pages['public'] -and $visibility -ne 'public') { throw 'Private/internal repositories require private Pages access. Public Pages is allowed only for a public repository intended for public reports.' }
+          if ($LASTEXITCODE -ne 0 -or $visibility -notin @('private', 'internal')) { throw 'The report requires a private or internal repository. Deployment stopped.' }
+          if ($pages['public']) { throw 'The report requires private Pages access. Deployment stopped.' }
       - name: Deploy interactive report
         id: deployment
         uses: actions/deploy-pages@v4

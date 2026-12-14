@@ -5,7 +5,7 @@ Read-only configuration checks for Entra enterprise applications and app registr
 ## How to use it
 
 1. In GitHub, open **Actions → Entra application report → Run workflow** and select `main`.
-2. Open **Open the interactive report** in the run summary. For an offline copy, select **Download HTML report and JSON data**, extract the archive, and open `report.html`.
+2. In a private or internal repository, select **Open the interactive report** in the run summary. For an offline copy, select **Download HTML report and JSON data**, extract the archive, and open `report.html`. Public test repositories show **Collection timings** only.
 3. Select a count in **Results by check** to filter applications. Open an application to see its findings, evidence, and suggested fixes.
 4. To export, open **View → Excel → Copy to Excel**. Format column **J** (`EmployeeId`) as **Text** to retain leading zeros, then paste into **A1**. Each **Fail** column contains that check's details. Use **Text Filters → Begins With → FAIL** on the check you want.
 
@@ -31,7 +31,7 @@ GitHub Actions uses a dedicated Entra service principal (SPN) through workload i
 
 On a self-hosted runner for a private or internal repository, the workflow can keep the bookmark in the runner account's profile without a key. Each runner builds its own cache and reuses it while the profile persists. For other runners, the workflow uses a full user scan when the encryption key is unset.
 
-Use the workflow's **Measure collection without publishing reports** option for timing tests. Check **Collection timings** in the run summary. The full user scan option bypasses the bookmark once. Application inventories, owners, assignments, permissions, and federation are read fresh in either mode.
+Check **Collection timings** in the run summary. Application inventories, owners, assignments, permissions, and federation are read fresh on every run.
 
 The federated credential on the reader's app registration uses issuer `https://token.actions.githubusercontent.com` and audience `api://AzureADTokenExchange`. Its subject must match the reporting repository's `main` branch. The standard subject is `repo:<owner>/<repository>:ref:refs/heads/main`. GitHub repositories with immutable subjects also include the owner and repository IDs. No client secret is needed. [GitHub OIDC reference](https://docs.github.com/en/actions/reference/security/oidc)
 
