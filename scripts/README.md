@@ -1,6 +1,6 @@
 # Developer reference
 
-This directory contains the production report pipeline. GitHub Actions is the supported execution path. Local lab launchers are maintained outside this repository. Read the [repository overview](../README.md) for rule settings and the [workflow](../.github/workflows/report.yml) for authentication and orchestration.
+This directory contains the report pipeline. GitHub Actions uses workload identity. The [manual Windows runner](../Run-ManualReport.bat) uses delegated sign-in and saves outputs under `reports/manual`. Read the [repository overview](../README.md) for rule settings and the [workflow](../.github/workflows/report.yml) for authentication and orchestration.
 
 ## Script responsibilities
 

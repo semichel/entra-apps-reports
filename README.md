@@ -11,6 +11,12 @@ Read-only configuration checks for Entra enterprise applications and app registr
 
 `UserEmail` lists matching regular-account addresses separated by semicolons, or `Not found` when no address is available.
 
+### Test locally on Windows
+
+Double-click [Run-ManualReport.bat](Run-ManualReport.bat), enter the intended Entra tenant ID, and sign in. The runner needs PowerShell 7 and `Microsoft.Graph.Authentication`. It uses your account's delegated `Application.Read.All` and `User.Read.All` permissions and writes `report.html`, `report.json`, and `mail-findings.json` to `reports/manual`. [Microsoft Graph sign-in reference](https://learn.microsoft.com/en-us/powershell/module/microsoft.graph.authentication/connect-mggraph?view=graph-powershell-1.0)
+
+If the browser sign-in fails, run `Run-ManualReport.bat -UseDeviceCode` from Command Prompt. The local run tests the collector and exports. GitHub tests the workload identity separately.
+
 ## Report identity and permissions
 
 GitHub Actions uses a dedicated Entra service principal (SPN) through workload identity federation. The workflow reads these GitHub Actions variables or secrets. Secrets take priority if both are set.
