@@ -27,7 +27,7 @@ Always rerun local governance and expiry calculations on the full merged invento
 - Merge by object ID, process `@removed`, and tolerate duplicate/replayed records and delayed changes.
 - Directory-object tokens expire after seven days. `410 Gone` or an expired state such as `syncStateNotFound` requires a complete resynchronization. [Delta lifecycle and limitations](https://learn.microsoft.com/en-us/graph/delta-query-overview).
 
-The user collector saves the catalog and its bookmark together after a complete fetch. It validates the tenant, client, and query on restore. The Windows runner stores state in its Git-ignored test cache. The workflow saves only encrypted state in the Actions cache when its cache key secret is configured. Report files contain owner contact evidence.
+The user collector saves the catalog and its bookmark together after a complete fetch. It validates the tenant, client, and query on restore. The Windows runner stores state in its Git-ignored test cache. The workflow can save encrypted state in the Actions cache or keep state in the self-hosted runner profile for a private or internal repository. Report files contain owner contact evidence.
 
 ## Smallest useful first change
 

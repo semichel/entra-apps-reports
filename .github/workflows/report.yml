@@ -32,6 +32,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Validate production configuration
+        id: deployment
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -48,6 +49,7 @@ jobs:
           $env:GH_HOST = ([uri]$env:GITHUB_SERVER_URL).Host
           $visibility = gh api "repos/$env:GITHUB_REPOSITORY" --jq '.visibility'
           if ($LASTEXITCODE -ne 0 -or $visibility -notin @('public', 'private', 'internal')) { throw 'Could not verify repository visibility.' }
+          "visibility=$visibility" >> $env:GITHUB_OUTPUT
       - name: Verify collection and Excel exports offline
         run: |
           $ErrorActionPreference = 'Stop'
@@ -59,15 +61,19 @@ jobs:
         id: bookmark
         if: ${{ !inputs.full_user_scan }}
         env:
+          REPOSITORY_VISIBILITY: ${{ steps.deployment.outputs.visibility }}
           USER_DELTA_CACHE_KEY: ${{ secrets.USER_DELTA_CACHE_KEY }}
         run: |
           if ($env:USER_DELTA_CACHE_KEY) {
-            'enabled=true' >> $env:GITHUB_OUTPUT
+            'mode=encrypted' >> $env:GITHUB_OUTPUT
+          } elseif ($env:RUNNER_ENVIRONMENT -eq 'self-hosted' -and $env:REPOSITORY_VISIBILITY -in @('private', 'internal')) {
+            'mode=local' >> $env:GITHUB_OUTPUT
+            Write-Host 'Using the self-hosted runner profile for the user bookmark.'
           } else {
-            Write-Host 'USER_DELTA_CACHE_KEY is unset. Using a full user scan.'
+            Write-Host 'No user bookmark storage is configured for this runner. Using a full user scan.'
           }
       - name: Restore encrypted user bookmark
-        if: steps.bookmark.outputs.enabled == 'true'
+        if: steps.bookmark.outputs.mode == 'encrypted'
         uses: actions/cache/restore@v4
         with:
           path: ${{ runner.temp }}/entra-user-delta
@@ -87,7 +93,7 @@ jobs:
       - name: Generate report
         env:
           BENCHMARK: ${{ inputs.benchmark }}
-          USE_USER_DELTA: ${{ steps.bookmark.outputs.enabled }}
+          USER_DELTA_MODE: ${{ steps.bookmark.outputs.mode }}
           USER_DELTA_CACHE_KEY: ${{ secrets.USER_DELTA_CACHE_KEY }}
         run: |
           $ErrorActionPreference = 'Stop'
@@ -98,9 +104,20 @@ jobs:
           $tokenText = $null
           Connect-MgGraph -AccessToken $token -NoWelcome
           $parameters = @{ ConfigPath = './config/production.json' }
-          if ($env:USE_USER_DELTA -eq 'true') {
+          if ($env:USER_DELTA_MODE -eq 'encrypted') {
             $parameters.UserCacheDirectory = Join-Path $env:RUNNER_TEMP 'entra-user-delta'
             $parameters.UserCacheKey = $env:USER_DELTA_CACHE_KEY
+          } elseif ($env:USER_DELTA_MODE -eq 'local') {
+            $profilePath = [Environment]::GetFolderPath('UserProfile')
+            if (-not $profilePath) { throw 'The self-hosted runner has no user profile for the bookmark.' }
+            $server = ([uri]$env:GITHUB_SERVER_URL).Host
+            $cachePath = Join-Path $profilePath ".entra-apps-reports/$server/$env:GITHUB_REPOSITORY_ID"
+            if (-not $IsWindows) {
+              $privateMode = [IO.UnixFileMode]'UserRead, UserWrite, UserExecute'
+              [void][IO.Directory]::CreateDirectory($cachePath, $privateMode)
+              [IO.File]::SetUnixFileMode($cachePath, $privateMode)
+            }
+            $parameters.UserCacheDirectory = $cachePath
           }
           $env:IACPORTAL_LOG = Join-Path $env:RUNNER_TEMP 'report-collection.log'
           try {
@@ -120,7 +137,7 @@ jobs:
               Disconnect-MgGraph | Out-Null
           }
       - name: Save encrypted user bookmark
-        if: steps.bookmark.outputs.enabled == 'true'
+        if: steps.bookmark.outputs.mode == 'encrypted'
         uses: actions/cache/save@v4
         with:
           path: ${{ runner.temp }}/entra-user-delta

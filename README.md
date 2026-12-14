@@ -27,7 +27,9 @@ GitHub Actions uses a dedicated Entra service principal (SPN) through workload i
 | --- | --- |
 | `AZURE_TENANT_ID` | Directory (tenant) ID of the tenant being reported on. |
 | `AZURE_CLIENT_ID` | Application (client) ID from the report reader's app registration. The SPN object ID is a separate identifier. |
-| `USER_DELTA_CACHE_KEY` | Optional Actions secret. Use 32 random bytes encoded in Base64 to enable the encrypted user bookmark. Without this secret, the workflow scans all users. |
+| `USER_DELTA_CACHE_KEY` | Optional Actions secret. Use 32 random bytes encoded in Base64 to store an encrypted user bookmark across runners. |
+
+On a self-hosted runner for a private or internal repository, the workflow can keep the bookmark in the runner account's profile without a key. Each runner builds its own cache and reuses it while the profile persists. For other runners, the workflow uses a full user scan when the encryption key is unset.
 
 Use the workflow's **Measure collection without publishing reports** option for timing tests. Check **Collection timings** in the run summary. The full user scan option bypasses the bookmark once. Application inventories, owners, assignments, permissions, and federation are read fresh in either mode.
 
