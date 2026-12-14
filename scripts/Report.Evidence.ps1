@@ -59,7 +59,8 @@ function Add-ExtendedEvidence {
         [System.Collections.IDictionary]$Report,
         [Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Registrations,
         [Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Principals,
-        [System.Collections.IDictionary]$EvidenceCache
+        [System.Collections.IDictionary]$EvidenceCache,
+        [AllowEmptyCollection()][object[]]$OwnerUsers
     )
     Write-ReportLog 'Collecting app registration and permission evidence.'
     Write-ReportLog ('Reusing {0} registrations from the initial inventory; no second registration download.' -f $Registrations.Count)
@@ -83,7 +84,7 @@ function Add-ExtendedEvidence {
     }
     Write-Progress -Id 1 -Activity 'Application permissions and evidence' -Completed
     Add-DirectoryRoleEvidence $Report
-    Add-OwnerContactEvidence $Report
+    Add-OwnerContactEvidence $Report $OwnerUsers
     $Report['schemaVersion'] = '2.0'
     $Report['evidenceCollectedAtUtc'] = [DateTimeOffset]::UtcNow.ToString('o')
 }
@@ -110,9 +111,13 @@ function Add-DirectoryRoleEvidence {
 
 #= Match owner accounts to regular accounts using employee IDs without guessing recipients
 function Add-OwnerContactEvidence {
-    param([System.Collections.IDictionary]$Report)
-    Write-ReportLog 'Loading user names, employee IDs and mail addresses once for owner contact matching.'
-    $users = @(Invoke-MgGetAll 'https://graph.microsoft.com/v1.0/users?$top=999&$select=id,displayName,userPrincipalName,employeeId,mail')
+    param([System.Collections.IDictionary]$Report, [AllowEmptyCollection()][object[]]$Users)
+    if ($null -eq $Users) {
+        Write-ReportLog 'Loading user names, employee IDs and mail addresses once for owner contact matching.'
+        $timer = [Diagnostics.Stopwatch]::StartNew()
+        $Users = @(Invoke-MgGetAll 'https://graph.microsoft.com/v1.0/users?$top=999&$select=id,displayName,userPrincipalName,employeeId,mail')
+        Write-ReportLog ('User directory full scan: {0} users in {1:0.00}s.' -f $Users.Count, $timer.Elapsed.TotalSeconds) Green
+    }
     $byId = @{}; $byEmployee = @{}
     $prefixes = @(Get-Val (Get-Val (Get-Val $Report 'ruleConfiguration') 'rules') 'ownerUpnPrefix')
     foreach ($user in $users) {

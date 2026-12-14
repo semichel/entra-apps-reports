@@ -2,6 +2,15 @@ name: Entra application report
 run-name: Entra application report - ${{ github.ref_name }}
 on:
   workflow_dispatch:
+    inputs:
+      benchmark:
+        description: Measure collection without publishing reports
+        type: boolean
+        default: false
+      full_user_scan:
+        description: Bypass the user bookmark for this run
+        type: boolean
+        default: false
 concurrency:
   group: entra-report-pages
   cancel-in-progress: false
@@ -43,13 +52,31 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           ./scripts/Test-CollectionBatch.ps1
+          ./scripts/Test-UserDelta.ps1
           ./scripts/Test-ExcelExport.ps1
           ./scripts/Test-MailJson.ps1
+      - name: Check bookmark configuration
+        id: bookmark
+        if: ${{ !inputs.full_user_scan }}
+        env:
+          USER_DELTA_CACHE_KEY: ${{ secrets.USER_DELTA_CACHE_KEY }}
+        run: |
+          if ($env:USER_DELTA_CACHE_KEY) {
+            'enabled=true' >> $env:GITHUB_OUTPUT
+          } else {
+            Write-Host 'USER_DELTA_CACHE_KEY is unset. Using a full user scan.'
+          }
+      - name: Restore encrypted user bookmark
+        if: steps.bookmark.outputs.enabled == 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/entra-user-delta
+          key: entra-user-delta-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: entra-user-delta-v1-
       - name: Install modules
         run: |
           $ErrorActionPreference = 'Stop'
           $ProgressPreference = 'SilentlyContinue'
-          Install-Module Az -Scope CurrentUser -Repository PSGallery -Force
           Install-Module Microsoft.Graph.Authentication -Scope CurrentUser -Repository PSGallery -Force
       - name: Federated reader login
         uses: azure/login@v2
@@ -57,19 +84,49 @@ jobs:
           tenant-id: ${{ env.AZURE_TENANT_ID }}
           client-id: ${{ env.AZURE_CLIENT_ID }}
           allow-no-subscriptions: true
-          enable-AzPSSession: true
       - name: Generate report
+        env:
+          BENCHMARK: ${{ inputs.benchmark }}
+          USE_USER_DELTA: ${{ steps.bookmark.outputs.enabled }}
+          USER_DELTA_CACHE_KEY: ${{ secrets.USER_DELTA_CACHE_KEY }}
         run: |
           $ErrorActionPreference = 'Stop'
           Import-Module Microsoft.Graph.Authentication
-          $token = (Get-AzAccessToken -ResourceTypeName MSGraph -AsSecureString).Token
+          $tokenText = az account get-access-token --tenant $env:AZURE_TENANT_ID --resource-type ms-graph --query accessToken --output tsv
+          if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($tokenText)) { throw 'Failed to obtain a Graph access token.' }
+          $token = ConvertTo-SecureString $tokenText -AsPlainText
+          $tokenText = $null
           Connect-MgGraph -AccessToken $token -NoWelcome
+          $parameters = @{ ConfigPath = './config/production.json' }
+          if ($env:USE_USER_DELTA -eq 'true') {
+            $parameters.UserCacheDirectory = Join-Path $env:RUNNER_TEMP 'entra-user-delta'
+            $parameters.UserCacheKey = $env:USER_DELTA_CACHE_KEY
+          }
+          $env:IACPORTAL_LOG = Join-Path $env:RUNNER_TEMP 'report-collection.log'
           try {
-              ./scripts/Export-EntraAppsReport.ps1 -ConfigPath ./config/production.json
+            if ($env:BENCHMARK -eq 'true') {
+              $ProgressPreference = 'SilentlyContinue'
+              try { ./scripts/Export-EntraAppsReport.ps1 @parameters 3>$null 6>$null }
+              catch { throw 'Benchmark collection failed. Report output was suppressed.' }
+            } else {
+              ./scripts/Export-EntraAppsReport.ps1 @parameters
+            }
+            $timings = Get-Content -LiteralPath $env:IACPORTAL_LOG | Where-Object {
+              $_ -match '^\S+ (User directory (?:full|incremental) (?:delta )?scan:|Total collection and rendering time:)'
+            } | ForEach-Object { '- ' + ($_ -split ' ', 2)[1] }
+            '## Collection timings' | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
+            $timings | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
           } finally {
               Disconnect-MgGraph | Out-Null
           }
+      - name: Save encrypted user bookmark
+        if: steps.bookmark.outputs.enabled == 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/entra-user-delta
+          key: entra-user-delta-v1-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Upload report and evidence
+        if: ${{ !inputs.benchmark }}
         id: artifact
         uses: actions/upload-artifact@v4
         with:
@@ -79,6 +136,7 @@ jobs:
             reports/latest/report.json
           if-no-files-found: error
       - name: Upload notification JSON
+        if: ${{ !inputs.benchmark }}
         id: mail
         uses: actions/upload-artifact@v4
         with:
@@ -86,6 +144,7 @@ jobs:
           path: reports/latest/mail-findings.json
           if-no-files-found: error
       - name: Link report evidence artifact
+        if: ${{ !inputs.benchmark }}
         env:
           REPORT_ARTIFACT_URL: ${{ steps.artifact.outputs.artifact-url }}
           MAIL_ARTIFACT_URL: ${{ steps.mail.outputs.artifact-url }}
@@ -93,16 +152,19 @@ jobs:
           "[Download HTML report and JSON data]($env:REPORT_ARTIFACT_URL)" | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
           "[Download notification JSON]($env:MAIL_ARTIFACT_URL)" | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
       - name: Prepare HTML website
+        if: ${{ !inputs.benchmark }}
         run: |
           $ErrorActionPreference = 'Stop'
           New-Item -ItemType Directory -Path site -Force | Out-Null
           Copy-Item -LiteralPath reports/latest/report.html -Destination site/index.html
           New-Item -ItemType File -Path site/.nojekyll -Force | Out-Null
       - name: Upload Pages website
+        if: ${{ !inputs.benchmark }}
         uses: actions/upload-pages-artifact@v4
         with:
           path: site/
   deploy:
+    if: ${{ !inputs.benchmark }}
     needs: report
     runs-on: ubuntu-latest
     timeout-minutes: 10

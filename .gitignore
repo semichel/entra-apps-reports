@@ -1,5 +1,6 @@
 reports/
 site/
+/test/cache/
 *.local.json
 *.log
 *.pfx

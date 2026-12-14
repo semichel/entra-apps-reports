@@ -17,6 +17,8 @@ Open the `test` folder and run [Run-TestReport.bat](test/Run-TestReport.bat) onc
 
 Run the batch file again and open `reports/test/report.html`. The same folder also contains `report.json` and `mail-findings.json`. The local run uses the report rules in `config/production.json` and tests the collector and exports. GitHub verifies workload identity federation separately.
 
+The first run builds the user directory cache in the Git-ignored `test/cache` folder. Later runs fetch user changes from the saved bookmark. Run `test\Run-TestReport.bat -FullScan` to bypass the cache for one run. The console logs the user scan time.
+
 ## Report identity and permissions
 
 GitHub Actions uses a dedicated Entra service principal (SPN) through workload identity federation. The workflow reads these GitHub Actions variables or secrets. Secrets take priority if both are set.
@@ -25,6 +27,9 @@ GitHub Actions uses a dedicated Entra service principal (SPN) through workload i
 | --- | --- |
 | `AZURE_TENANT_ID` | Directory (tenant) ID of the tenant being reported on. |
 | `AZURE_CLIENT_ID` | Application (client) ID from the report reader's app registration. The SPN object ID is a separate identifier. |
+| `USER_DELTA_CACHE_KEY` | Optional Actions secret. Use 32 random bytes encoded in Base64 to enable the encrypted user bookmark. Without this secret, the workflow scans all users. |
+
+Use the workflow's **Measure collection without publishing reports** option for timing tests. Check **Collection timings** in the run summary. The full user scan option bypasses the bookmark once. Application inventories, owners, assignments, permissions, and federation are read fresh in either mode.
 
 The federated credential on the reader's app registration uses issuer `https://token.actions.githubusercontent.com` and audience `api://AzureADTokenExchange`. Its subject must match the reporting repository's `main` branch. The standard subject is `repo:<owner>/<repository>:ref:refs/heads/main`. GitHub repositories with immutable subjects also include the owner and repository IDs. No client secret is needed. [GitHub OIDC reference](https://docs.github.com/en/actions/reference/security/oidc)
 

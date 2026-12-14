@@ -12,13 +12,16 @@ param(
     [string]$ConfigPath = (Join-Path $PSScriptRoot '../config/production.json'),
     [string]$OutputDirectory = (Join-Path $PSScriptRoot '../reports/latest'),
     [string]$TenantId = $env:AZURE_TENANT_ID,
-    [string]$ClientId = $env:AZURE_CLIENT_ID
+    [string]$ClientId = $env:AZURE_CLIENT_ID,
+    [string]$UserCacheDirectory,
+    [string]$UserCacheKey
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'Report.Common.ps1')
 Assert-ReportPrerequisites
 . (Join-Path $PSScriptRoot 'Report.Batch.ps1')
+if ($UserCacheDirectory) { . (Join-Path $PSScriptRoot 'Report.UserDelta.ps1') }
 $script:LogPath = if ($env:IACPORTAL_LOG) { $env:IACPORTAL_LOG } else { Join-Path ([IO.Path]::GetTempPath()) ('entra-apps-report-{0}.log' -f [guid]::NewGuid()) }
 $deployment = Read-ReportDeployment $ConfigPath -TenantId $TenantId -ClientId $ClientId
 $TenantId = Get-Str $deployment 'tenantId'
@@ -57,7 +60,11 @@ $report = [ordered]@{
 }
 . (Join-Path $PSScriptRoot 'Report.Evidence.ps1')
 Write-ReportLog 'Phase 3/4: collecting permissions, federation and owner contact matches.'
-Add-ExtendedEvidence $report -Registrations $registrations -Principals $principalCatalog -EvidenceCache $relationshipEvidence
+$evidence = @{ Registrations = $registrations; Principals = $principalCatalog; EvidenceCache = $relationshipEvidence }
+if ($UserCacheDirectory) {
+    $evidence['OwnerUsers'] = @(Get-ReportDeltaUsers $TenantId (Get-Str $deployment 'clientId') $UserCacheDirectory $UserCacheKey)
+}
+Add-ExtendedEvidence $report @evidence
 Write-ReportLog 'Phase 4/4: writing JSON data and rendering HTML.'
 Export-AppReport $report $OutputDirectory
 Write-ReportLog ("Report written to {0}; log: {1}" -f [IO.Path]::GetFullPath($OutputDirectory), $script:LogPath) Green

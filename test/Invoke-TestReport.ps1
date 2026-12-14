@@ -4,7 +4,7 @@
 Runs the local report with the app credentials in config.local.json.
 #>
 [CmdletBinding()]
-param()
+param([switch]$FullScan)
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
@@ -38,7 +38,9 @@ try {
     Connect-MgGraph -TenantId $tenantId -ClientSecretCredential $credential -Environment Global -ContextScope Process -NoWelcome
     if ((Get-Str (Get-MgContext) 'AuthType') -ne 'AppOnly') { throw 'The test runner requires app-only Graph authentication.' }
     $outputDirectory = Join-Path $PSScriptRoot '../reports/test'
-    & (Join-Path $scripts 'Export-EntraAppsReport.ps1') -ConfigPath $reportConfigPath -TenantId $tenantId -ClientId $clientId -OutputDirectory $outputDirectory
+    $cache = @{}
+    if (-not $FullScan) { $cache['UserCacheDirectory'] = Join-Path $PSScriptRoot 'cache' }
+    & (Join-Path $scripts 'Export-EntraAppsReport.ps1') -ConfigPath $reportConfigPath -TenantId $tenantId -ClientId $clientId -OutputDirectory $outputDirectory @cache
 } finally {
     if (Get-MgContext) { Disconnect-MgGraph | Out-Null }
 }

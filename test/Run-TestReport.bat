@@ -6,7 +6,7 @@ if errorlevel 1 (
     pause
     exit /b 1
 )
-pwsh.exe -NoLogo -NoProfile -File "%~dp0Invoke-TestReport.ps1"
+pwsh.exe -NoLogo -NoProfile -File "%~dp0Invoke-TestReport.ps1" %*
 set "report_exit_code=%errorlevel%"
-pause
+if "%~1"=="" pause
 exit /b %report_exit_code%

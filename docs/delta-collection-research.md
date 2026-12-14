@@ -1,6 +1,6 @@
 # Graph collection optimization
 
-Verified against Microsoft documentation on 2026-11-19. Relationship GET batching and single-catalog reuse are implemented. Persistent delta remains research.
+Verified against Microsoft documentation on 2026-11-19. The collector batches relationship GETs, reuses the service-principal catalog, and supports a persistent user delta bookmark.
 
 ## What delta can cover
 
@@ -27,7 +27,7 @@ Always rerun local governance and expiry calculations on the full merged invento
 - Merge by object ID, process `@removed`, and tolerate duplicate/replayed records and delayed changes.
 - Directory-object tokens expire after seven days. `410 Gone` or an expired state such as `syncStateNotFound` requires a complete resynchronization. [Delta lifecycle and limitations](https://learn.microsoft.com/en-us/graph/delta-query-overview).
 
-For this pipeline, persist the corresponding object cache and completed bookmarks together only after success. Bind state to tenant, reader identity, query/selected fields and schema; reject incompatible state. Store the user catalog and bookmarks in separate private state storage, outside Pages, report exports and public artifacts. These are proposed implementation safeguards; the current report deliberately retains only owner/contact evidence, not the full user catalog.
+The user collector saves the catalog and its bookmark together after a complete fetch. It validates the tenant, client, and query on restore. The Windows runner stores state in its Git-ignored test cache. The workflow saves only encrypted state in the Actions cache when its cache key secret is configured. Report files contain owner contact evidence.
 
 ## Smallest useful first change
 
@@ -46,4 +46,4 @@ The [trial workflow](https://github.com/semichel/entra-apps-reports/actions/runs
 - Both artifacts contain 338 enterprise applications, 13 registrations, 3 enterprise-owner records, 23 assignments and 20 permission grants. Tenant, rule configuration, application/registration evidence and governance results matched after normalizing record ordering and excluding calculated remaining-day fields and diagnostic reason text.
 - Module installation took 4 minutes 26 seconds in the trial, making total workflow time longer despite faster generation. Setup timing is separate from collector performance; no module-installation changes were made.
 
-Persistent delta and delta relationship-change experiments remain unimplemented. The largest delta correctness risk is treating an unchanged parent object as proof that its relationships are unchanged.
+App and service-principal delta remain research. Explicit relationship reads keep owner, assignment, permission, and federation evidence current.
